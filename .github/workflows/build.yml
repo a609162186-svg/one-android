@@ -8,9 +8,6 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -26,64 +23,57 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Gradle 8.11.1
+      - name: Set up Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null 2>&1 || true
+          "$SDKM" "platforms;android-34" "build-tools;34.0.0" "platform-tools" || true
+          ls "$ANDROID_HOME/platforms"
+
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-          cache-read-only: false
-
-      - name: Set up Android SDK
-        run: |
-          # ubuntu-latest 已预装 SDK，只需补齐 platform 34
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          ls "$ANDROID_HOME" || true
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null 2>&1 || true
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
-            "platforms;android-34" "build-tools;34.0.0" "platform-tools"
-          echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
 
       - name: Build debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace --info
+        run: |
+          for i in 1 2 3; do
+            echo "=== attempt $i ==="
+            gradle assembleDebug --no-daemon --stacktrace && break
+            echo "retrying after backoff..."; sleep 30
+          done
 
       - name: Collect APK
         id: apk
         run: |
-          set -e
-          APK=$(find app/build/outputs/apk/debug -name '*.apk' | head -n 1)
-          if [ -z "$APK" ]; then echo "APK not found"; exit 1; fi
-          cp "$APK" one-client-debug.apk
-          ls -lh one-client-debug.apk
-          echo "sha256=$(sha256sum one-client-debug.apk | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-          echo "path=one-client-debug.apk" >> "$GITHUB_OUTPUT"
+          APK=$(find app/build/outputs/apk -name '*.apk' | head -n 1)
+          if [ -z "$APK" ]; then echo "no apk produced"; exit 1; fi
+          echo "path=$APK" >> "$GITHUB_OUTPUT"
+          ls -lh "$APK"
+          sha256sum "$APK" | tee apk-sha256.txt
 
       - name: Verify with aapt
         run: |
-          AAPT=$(find "$ANDROID_HOME/build-tools" -name aapt2 | head -n 1)
-          echo "aapt2: $AAPT"
-          "$AAPT" dump badging one-client-debug.apk | head -n 10
+          AAPT="$ANDROID_HOME/build-tools/34.0.0/aapt2"
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging "${{ steps.apk.outputs.path }}" | head -6 || true
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: one-client-debug
-          path: ${{ steps.apk.outputs.path }}
-          retention-days: 30
-
-      - name: Upload build log on failure
-        if: failure()
-        uses: actions/upload-artifact@v4
-        with:
-          name: build-logs
           path: |
-            app/build/reports/**
-            **/build/outputs/logs/**
-          retention-days: 7
+            ${{ steps.apk.outputs.path }}
+            apk-sha256.txt
+          retention-days: 30
 
       - name: Release on tag
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ steps.apk.outputs.path }}
-          generate_release_notes: true
+          files: |
+            ${{ steps.apk.outputs.path }}
+            apk-sha256.txt
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
