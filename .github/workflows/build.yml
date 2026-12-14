@@ -70,10 +70,12 @@ jobs:
 
       - name: Release on tag
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            ${{ steps.apk.outputs.path }}
-            apk-sha256.txt
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            "${{ steps.apk.outputs.path }}" apk-sha256.txt \
+            --title "One 客户端 ${GITHUB_REF_NAME}" \
+            --notes "自动构建产物。$(cat apk-sha256.txt)" || \
+          gh release upload "$GITHUB_REF_NAME" \
+            "${{ steps.apk.outputs.path }}" apk-sha256.txt --clobber
