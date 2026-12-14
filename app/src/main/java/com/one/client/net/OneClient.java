@@ -143,6 +143,72 @@ public final class OneClient {
         return r;
     }
 
+    // ---------------- 登录 ----------------
+
+    /** 是否已用真实账号登录（游客的 user_key 为空） */
+    public boolean isLoggedIn() {
+        return userKey != null && !userKey.isEmpty();
+    }
+
+    /** 发短信验证码 */
+    public JSONObject sendSms(String mobile, String area) throws Exception {
+        Map<String, Object> p = new java.util.LinkedHashMap<>();
+        p.put("mobile", mobile);
+        p.put("area", area == null || area.isEmpty() ? "86" : area);
+        return callWithFallback("user/sendsms", p);
+    }
+
+    /** 验证码登录，成功后自动保存 token / user_key */
+    public JSONObject loginByCode(String mobile, String area, String code) throws Exception {
+        Map<String, Object> p = new java.util.LinkedHashMap<>();
+        p.put("mobile", mobile);
+        p.put("area", area == null || area.isEmpty() ? "86" : area);
+        p.put("code", code);
+        p.put("login_type", 0);
+        JSONObject r = callWithFallback("user/login", p);
+        adoptLogin(r);
+        return r;
+    }
+
+    /** 密码登录 */
+    public JSONObject loginByPassword(String mobile, String area, String password) throws Exception {
+        Map<String, Object> p = new java.util.LinkedHashMap<>();
+        p.put("mobile", mobile);
+        p.put("area", area == null || area.isEmpty() ? "86" : area);
+        p.put("password", password);
+        p.put("login_type", 1);
+        JSONObject r = callWithFallback("user/login", p);
+        adoptLogin(r);
+        return r;
+    }
+
+    /** 用本地缓存的 user_key 一键登录 */
+    public JSONObject quickLogin() throws Exception {
+        Map<String, Object> p = new java.util.LinkedHashMap<>();
+        p.put("user_key", userKey);
+        JSONObject r = callWithFallback("user/quickLogin", p);
+        adoptLogin(r);
+        return r;
+    }
+
+    public JSONObject logout() throws Exception {
+        JSONObject r = callWithFallback("user/logout", null);
+        setToken("", "");
+        return r;
+    }
+
+    private void adoptLogin(JSONObject r) throws Exception {
+        if (r == null || r.optInt("code") != 200) return;
+        JSONObject d = r.optJSONObject("data");
+        if (d == null) return;
+        JSONObject user = d.optJSONObject("user");
+        if (user == null) user = d;
+        String t = user.optString("token", "");
+        String k = user.optString("user_key", "");
+        if (!t.isEmpty()) setToken(t, k);
+    }
+
+
     public JSONObject mainNavigations() throws Exception {
         return callWithFallback("actor/getMainNavigations", null);
     }

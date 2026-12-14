@@ -41,6 +41,9 @@ public class MainActivity extends AppCompatActivity {
     private TextView status;
     private TabLayout tabs;
 
+    private android.widget.Button accountBtn;
+    private static final int REQ_LOGIN = 1001;
+
     private final List<JSONObject> navigations = new ArrayList<>();
     private int currentNavIndex = -1;
     private int page = 1;
@@ -90,7 +93,50 @@ public class MainActivity extends AppCompatActivity {
             @Override public void onTabReselected(TabLayout.Tab tab) { }
         });
 
+        // 右上角登录 / 已登录入口
+        accountBtn = findViewById(R.id.account);
+        accountBtn.setOnClickListener(v -> {
+            if (client.isLoggedIn()) {
+                new androidx.appcompat.app.AlertDialog.Builder(this)
+                        .setTitle("账号")
+                        .setMessage("已登录\n\nuser_key: "
+                                + client.userKey().substring(0, Math.min(8, client.userKey().length()))
+                                + "…")
+                        .setPositiveButton("退出登录", (d, w) -> pool.execute(() -> {
+                            try { client.logout(); } catch (Exception ignored) { }
+                            ui.post(() -> {
+                                accountBtn.setText("登录");
+                                bootstrap();
+                            });
+                        }))
+                        .setNegativeButton("取消", null)
+                        .show();
+            } else {
+                startActivityForResult(
+                        new android.content.Intent(this, LoginActivity.class), REQ_LOGIN);
+            }
+        });
+        accountBtn.setText(client.isLoggedIn() ? "已登录" : "登录");
+
         bootstrap();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQ_LOGIN && resultCode == RESULT_OK) {
+            accountBtn.setText("已登录");
+            // 重新拉一次，登录后可见内容会变多
+            if (currentNavIndex >= 0) loadNav(currentNavIndex, true);
+        }
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (accountBtn != null) {
+            accountBtn.setText(client.isLoggedIn() ? "已登录" : "登录");
+        }
     }
 
     /** 第一步：bootstrap 拿游客 token，再取分类 */

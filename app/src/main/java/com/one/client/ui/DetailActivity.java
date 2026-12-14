@@ -99,8 +99,19 @@ public class DetailActivity extends AppCompatActivity {
 
                     if (playable.isEmpty()) {
                         playView.setVisibility(View.GONE);
-                        Toast.makeText(this, "该条目没有可用媒体地址（可能要登录或付费）",
-                                Toast.LENGTH_LONG).show();
+                        if (client.isLoggedIn()) {
+                            Toast.makeText(this, "该条目没有可用媒体地址（可能需要付费或会员）",
+                                    Toast.LENGTH_LONG).show();
+                        } else {
+                            new androidx.appcompat.app.AlertDialog.Builder(this)
+                                    .setTitle("没有可用片源")
+                                    .setMessage("当前为游客状态，服务端不会下发视频地址。\n登录后可完整观看。")
+                                    .setPositiveButton("去登录", (dd, w) ->
+                                            startActivity(new android.content.Intent(
+                                                    this, LoginActivity.class)))
+                                    .setNegativeButton("返回", null)
+                                    .show();
+                        }
                     } else {
                         playView.setVisibility(View.VISIBLE);
                         playView.setOnClickListener(v ->
