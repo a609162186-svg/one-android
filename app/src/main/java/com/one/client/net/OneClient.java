@@ -155,7 +155,7 @@ public final class OneClient {
         Map<String, Object> p = new java.util.LinkedHashMap<>();
         p.put("mobile", mobile);
         p.put("area", area == null || area.isEmpty() ? "86" : area);
-        return callWithFallback("user/sendsms", p);
+        return callWithFallback("sendsms", p);
     }
 
     /** 验证码登录，成功后自动保存 token / user_key */
